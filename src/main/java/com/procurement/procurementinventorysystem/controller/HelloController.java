@@ -8,12 +8,12 @@ public class HelloController {
     @GetMapping("/api/hello")
 
     public String hello(){
-        return test_1.getMessage();
+        return helloController.getMessage();
     }
 
 
-    HelloService test_1;
-    public HelloController(HelloService test_1){
-        this.test_1 = test_1;
+    private final HelloService helloController;
+    public HelloController(HelloService helloController){
+        this.helloController= helloController;
     }
 }
