@@ -5,6 +5,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Update;
+import org.apache.ibatis.annotations.Param;
 import java.util.List;
 @Mapper
 public interface ProductMapper {
@@ -18,7 +19,7 @@ public interface ProductMapper {
             status
             FROM products
             """)
-    List<Product>findAll();
+    List<Product> findAll();
 
     @Select("SELECT COUNT(*) FROM products WHERE product_code = #{productCode}")
     int countByProductCode(String productCode);
@@ -68,4 +69,91 @@ public interface ProductMapper {
             AND status = 1
             """)
     int deactivate(Long id);
+
+    @Select("""
+        <script>
+        SELECT id,
+               product_code AS productCode,
+               name,
+               category_id AS categoryId,
+               unit,
+               reference_price AS referencePrice,
+               status
+        FROM products
+        <where>
+            <if test="name != null and name != ''">
+                AND name LIKE CONCAT('%', #{name}, '%')
+            </if>
+            <if test="categoryId != null">
+                AND category_id = #{categoryId}
+            </if>
+            <if test="status != null">
+                AND status = #{status}
+            </if>
+        </where>
+        ORDER BY id ASC
+        </script>
+        """)
+    List<Product> findByConditions(
+            @Param("name") String name,
+            @Param("categoryId") Long categoryId,
+            @Param("status") Integer status
+    );
+
+    @Select("""
+        <script>
+        SELECT id,
+               product_code AS productCode,
+               name,
+               category_id AS categoryId,
+               unit,
+               reference_price AS referencePrice,
+               status
+        FROM products
+        <where>
+            <if test="name != null and name != ''">
+                AND name LIKE CONCAT('%', #{name}, '%')
+            </if>
+            <if test="categoryId != null">
+                AND category_id = #{categoryId}
+            </if>
+            <if test="status != null">
+                AND status = #{status}
+            </if>
+        </where>
+        ORDER BY id ASC
+        LIMIT #{size} OFFSET #{offset}
+        </script>
+        """)
+    List<Product> findByPage(
+            @Param("name") String name,
+            @Param("categoryId") Long categoryId,
+            @Param("status") Integer status,
+            @Param("size") Integer size,
+            @Param("offset") Long offset
+    );
+
+    @Select("""
+        <script>
+        SELECT COUNT(*)
+        FROM products
+        <where>
+            <if test="name != null and name != ''">
+                AND name LIKE CONCAT('%', #{name}, '%')
+            </if>
+            <if test="categoryId != null">
+                AND category_id = #{categoryId}
+            </if>
+            <if test="status != null">
+                AND status = #{status}
+            </if>
+        </where>
+        </script>
+        """)
+    long countByConditions(
+            @Param("name") String name,
+            @Param("categoryId") Long categoryId,
+            @Param("status") Integer status
+    );
+
 }

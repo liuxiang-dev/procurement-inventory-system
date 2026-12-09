@@ -7,8 +7,9 @@ import com.procurement.procurementinventorysystem.entity.ProductCategory;
 import com.procurement.procurementinventorysystem.exception.DuplicateProductCodeException;
 import java.math.BigDecimal;
 import java.util.List;
+import com.procurement.procurementinventorysystem.exception.InvalidParameterException;
 import com.procurement.procurementinventorysystem.exception.ProductNotFoundException;
-
+import com.procurement.procurementinventorysystem.dto.PageResult;
 
 @Service
 public class ProductService {
@@ -116,6 +117,63 @@ public class ProductService {
 
 
 
+    }
+
+    public List<Product> findByConditions(
+            String name, Long categoryId, Integer status
+    ){
+        if(categoryId != null && categoryId <= 0){
+            throw new InvalidParameterException("分类ID必须大于0");
+        }
+        if (status != null && status != 0 && status != 1) {
+            throw new InvalidParameterException("商品状态只能为0或1");
+        }
+
+        if (name != null) {
+            name = name.strip();
+        }
+
+        return productMapper.findByConditions(
+                name, categoryId, status);
+
+    }
+
+
+    public PageResult<Product> findByPage(
+            String name, Long categoryId, Integer status, int page, int size
+    ){
+        if (page < 1){
+            throw new InvalidParameterException("页码必须去大于0");
+        }
+
+        if (size < 1 || size > 100){
+            throw new InvalidParameterException("每页数量必须在1到100之间");
+        }
+
+        if (categoryId != null && categoryId <= 0){
+            throw new InvalidParameterException("分类ID必须大于0");
+        }
+
+        if (status != null && status != 1 && status != 0){
+            throw new InvalidParameterException("商品状态只能为0或1");
+        }
+         if(name != null){
+             name = name.strip();
+         }
+         long offset = (long)(page - 1) * size;
+        long total = productMapper.countByConditions(
+                name, categoryId,status);
+        List<Product> records = productMapper.findByPage(
+                name, categoryId,status,size,offset);
+
+        long totalPages = total / size;
+
+        if(total %size != 0){
+            totalPages++;
+        }
+        return new PageResult<>(
+                records,total,page, size,totalPages
+        );
     }
 
 }

@@ -1,5 +1,6 @@
 package com.procurement.procurementinventorysystem.controller;
 
+import com.procurement.procurementinventorysystem.dto.PageResult;
 import com.procurement.procurementinventorysystem.exception.DuplicateProductCodeException;
 import com.procurement.procurementinventorysystem.exception.CategoryNotFoundException;
 import com.procurement.procurementinventorysystem.exception.ProductNotFoundException;
@@ -9,6 +10,7 @@ import com.procurement.procurementinventorysystem.entity.Product;
 import com.procurement.procurementinventorysystem.service.ProductService;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @RestController
 @RequestMapping("/api/products")
@@ -73,4 +75,26 @@ public class ProductController {
             ProductNotFoundException e) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());
     }
+
+    @GetMapping("/search")
+    public List<Product> findByConditions(
+            @RequestParam(value = "name", required = false) String name,
+            @RequestParam(value = "categoryId", required = false) Long categoryId,
+            @RequestParam(value = "status", required = false) Integer status) {
+
+        return productService.findByConditions(
+                name, categoryId, status);
+    }
+
+
+    @GetMapping("/page")
+    public PageResult<Product> findBypage(
+            @RequestParam(value = "name", required = false) String name,
+            @RequestParam(value = "categoryId", required = false) Long categoryId,
+            @RequestParam(value = "status", required = false) Integer status,
+            @RequestParam(value = "page", defaultValue = "1") int page,
+            @RequestParam(value = "size", defaultValue = "20") int size) {
+        return productService.findByPage(name, categoryId,status,page,size);
+    }
+
 }
