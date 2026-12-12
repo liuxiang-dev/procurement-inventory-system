@@ -3,6 +3,7 @@ CREATE TABLE purchase_orders (
                                  order_code VARCHAR(50) NOT NULL UNIQUE,
                                  supplier_id BIGINT NOT NULL,
                                  status TINYINT NOT NULL DEFAULT 0
+                                     COMMENT '0-草稿, 1-待审核, 2-已审核通过, 3-已入库, 4-已取消'
                                      CHECK (status IN (0, 1, 2, 3, 4)),
                                  remark VARCHAR(255),
                                  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
