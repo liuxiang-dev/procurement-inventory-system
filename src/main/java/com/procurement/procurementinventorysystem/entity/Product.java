@@ -4,9 +4,18 @@ import java.math.BigDecimal;
 
 public class Product {
 
+
+    private Long id;
+    private String productCode;
+    private String name;
+    private Long categoryId;
     public String getName() {
         return name;
     }
+    private String unit;//单位
+    private BigDecimal referencePrice;
+    private Integer status;
+
 
     public void setName(String name) {
         this.name = name;
@@ -44,10 +53,7 @@ public class Product {
         this.status = status;
     }
 
-    private Long id;
-    private String productCode;
-    private String name;
-    private Long categoryId;
+
 
     public String getProductCode() {
         return productCode;
@@ -57,9 +63,7 @@ public class Product {
         this.productCode = productCode;
     }
 
-    private String unit;
-    private BigDecimal referencePrice;
-    private Integer status;
+
 
     public Long getId() {
         return id;
