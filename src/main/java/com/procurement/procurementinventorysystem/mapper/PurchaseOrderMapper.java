@@ -55,4 +55,13 @@ public interface PurchaseOrderMapper {
         FOR UPDATE
         """)
     PurchaseOrder findByIdForUpdate(@Param("id") Long id);
+    //更新状态
+    @Update("""
+            UPDATE purchase_orders
+            SET status = #{targetStatus}
+            WHERE id = #{id}
+            AND status = #{expectedStatus}
+            """)
+    int updateStatus(@Param("id") Long id, @Param("expectedStatus") Integer expectedStatus, @Param("targetStatus") Integer targetStatus);
+
 }

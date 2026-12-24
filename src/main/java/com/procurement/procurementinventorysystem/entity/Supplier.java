@@ -37,7 +37,7 @@ public class Supplier {
         return contactPerson;
     }
 
-    public void setContactPerson(String contact_person) {
+    public void setContactPerson(String contactPerson) {
         this.contactPerson = contactPerson;
     }
 
@@ -45,7 +45,7 @@ public class Supplier {
         return phone;
     }
 
-    public void setPhone(String phong) {
+    public void setPhone(String phone) {
         this.phone = phone;
     }
 

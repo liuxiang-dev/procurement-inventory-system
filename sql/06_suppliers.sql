@@ -7,4 +7,4 @@ CREATE TABLE suppliers(
                           phone VARCHAR(30),
                           address VARCHAR(255) ,
                           status TINYINT NOT NULL DEFAULT 1 CHECK(status IN(0,1))
-)
+);

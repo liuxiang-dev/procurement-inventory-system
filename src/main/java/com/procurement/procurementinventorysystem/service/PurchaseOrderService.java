@@ -39,19 +39,19 @@ public class PurchaseOrderService {
     }
 
     @Transactional
-    public Long create(PurchaseOrderCreateRequest request){
+    public Long create(PurchaseOrderCreateRequest request) {
         Supplier supplier = supplierMapper.findById(request.getSupplierId());
 // 1. 校验供应商是否存在且启用
-        if(supplier == null){
+        if (supplier == null) {
             throw new RuntimeException("供应商不存在");
 
         }
 
-        if(supplier.getStatus() != 1){
+        if (supplier.getStatus() != 1) {
             throw new RuntimeException("供应商已停用");
         }
 // 2. 校验订单编号是否重复
-        if(purchaseOrderMapper.countByCode(request.getOrderCode()) > 0){
+        if (purchaseOrderMapper.countByCode(request.getOrderCode()) > 0) {
             throw new RuntimeException("订单编号已存在");
         }
         // 3. 构建并保存草稿订单主记录
@@ -77,18 +77,18 @@ public class PurchaseOrderService {
         Set<Long> productIds = new HashSet<>();
 
         // 5. 遍历订单明细，检查商品是否重复
-        for(PurchaseOrderItemRequest itemRequest : request.getItems()){
+        for (PurchaseOrderItemRequest itemRequest : request.getItems()) {
             Long productId = itemRequest.getProductId();
-            if(!productIds.add(productId)){
+            if (!productIds.add(productId)) {
                 throw new RuntimeException("订单中存在重复商品");
             }
             // 6. 校验商品是否存在且启用
             Product product = productMapper.findById(productId);
-            if(product == null){
+            if (product == null) {
                 throw new RuntimeException("商品不存在");
             }
 
-            if(product.getStatus() != 1){
+            if (product.getStatus() != 1) {
                 throw new RuntimeException("商品未启用");
             }
             // 7. 构建订单明细实体
@@ -104,29 +104,30 @@ public class PurchaseOrderService {
         return orderId;
 
     }
+
     //查询全部采购订单
-    public List<PurchaseOrder> findAll(){
+    public List<PurchaseOrder> findAll() {
         return purchaseOrderMapper.findAll();
     }
 
     // 查询指定采购订单的完整详情
-    public PurchaseOrderDetailResponse findById(Long id){
+    public PurchaseOrderDetailResponse findById(Long id) {
         // 1. 查询订单主记录
         PurchaseOrder order = purchaseOrderMapper.findById(id);
         // 2. 检查订单是否存在
-        if(order == null){
+        if (order == null) {
             throw new RuntimeException("订单不存在");
         }
 
         // 根据供应商ID查询供应商表
         Supplier supplier = supplierMapper.findById(order.getSupplierId());
         //根据订单ID查询订单明细表
-        List<PurchaseOrderItem>  items = purchaseOrderItemMapper.findByOrderId(order.getId());
+        List<PurchaseOrderItem> items = purchaseOrderItemMapper.findByOrderId(order.getId());
 
         //遍历订单明细，计算总金额
         BigDecimal totalAmount = BigDecimal.ZERO;
 
-        for(PurchaseOrderItem item : items){
+        for (PurchaseOrderItem item : items) {
             //获取采购数量
             BigDecimal quantity = item.getQuantity();
             //获取当前商品的采购价格
@@ -148,14 +149,11 @@ public class PurchaseOrderService {
     }
 
     // 查询订单并检查是否允许编辑
-    private PurchaseOrder getEditableOrder(Long orderId){
-        // 1. 查询订单主记录
-        PurchaseOrder order = purchaseOrderMapper.findByIdForUpdate(orderId);        // 2. 判断订单是否存在
-        if(order == null){
-             throw new RuntimeException("订单不存在");
-        }
-        // 3. 判断订单状态是否为草稿
-        if(order.getStatus() != 0){
+    private PurchaseOrder getEditableOrder(Long orderId) {
+
+        PurchaseOrder order = getLockedOrder(orderId);
+        //  判断订单状态是否为草稿
+        if (order.getStatus() != 0) {
             throw new RuntimeException("订单状态不为草稿，不可更改 ");
         }
         // 4. 返回订单实体
@@ -165,7 +163,7 @@ public class PurchaseOrderService {
     // 修改草稿订单备注
     @Transactional
     public void updateRemark(
-            Long orderId, PurchaseOrderRemarkUpdateRequest request){
+            Long orderId, PurchaseOrderRemarkUpdateRequest request) {
 
         // 1. 检查订单是否存在且允许编辑
         getEditableOrder(orderId);
@@ -179,23 +177,23 @@ public class PurchaseOrderService {
 
     // 向草稿订单新增商品明细
     @Transactional
-    public void addItem(Long orderId, PurchaseOrderItemRequest request){
+    public void addItem(Long orderId, PurchaseOrderItemRequest request) {
         // 1. 检查订单是否存在且允许编辑
         PurchaseOrder order = getEditableOrder(orderId);
         // 2. 获取请求中的商品ID
         Long productId = request.getProductId();
         // 3. 检查当前订单中是否已经存在该商品
-        if(purchaseOrderItemMapper.countByOrderIdAndProductId(orderId, productId) >= 1){
+        if (purchaseOrderItemMapper.countByOrderIdAndProductId(orderId, productId) >= 1) {
             throw new RuntimeException("该订单已存在该商品");
         }
         // 4. 查询商品信息
-        Product product =  productMapper.findById(productId);
+        Product product = productMapper.findById(productId);
         // 5. 检查商品是否存在
         if (product == null) {
             throw new RuntimeException("商品不存在");
         }
         // 6. 检查商品是否启用
-        if(product.getStatus() == 0){
+        if (product.getStatus() == 0) {
             throw new RuntimeException("商品未启用");
         }
         // 7. 构建订单明细实体
@@ -206,6 +204,7 @@ public class PurchaseOrderService {
             throw new RuntimeException("订单明细插入失败");
         }
     }
+
     // 构建采购订单明细实体，保存商品历史快照
     private PurchaseOrderItem buildOrderItem(
             Long orderId,
@@ -231,15 +230,16 @@ public class PurchaseOrderService {
 
     // 修改草稿订单明细的采购数量及单价
     @Transactional
-    public void updateItem(Long orderId, Long itemId, PurchaseOrderItemUpdateRequest request){
+    public void updateItem(Long orderId, Long itemId, PurchaseOrderItemUpdateRequest request) {
         // 检查订单是否允许编辑
-        getEditableOrder( orderId);
+        getEditableOrder(orderId);
         // 更新指定订单的明细
         int rows = purchaseOrderItemMapper.updateItem(orderId, itemId, request.getQuantity(), request.getUnitPrice());
-        if(rows != 1){
+        if (rows != 1) {
             throw new RuntimeException("订单明细更新失败");
         }
     }
+
     // 删除草稿订单中的指定明细
     @Transactional
     public void deleteItem(Long orderId, Long itemId) {
@@ -258,5 +258,103 @@ public class PurchaseOrderService {
         }
     }
 
+    //判断订单是否存在
+    private PurchaseOrder getLockedOrder(Long orderId) {
+        // 1. 查询订单主记录
+        PurchaseOrder order = purchaseOrderMapper.findByIdForUpdate(orderId);
+        // 2. 判断订单是否存在
+        if (order == null) {
+            throw new RuntimeException("订单不存在");
+        }
+        return order;
+    }
 
+    // 提交采购订单
+    @Transactional
+    public void submit(Long orderId) {
+        // 锁定订单，检查订单是否存在且处于草稿状态
+        PurchaseOrder order = getEditableOrder(orderId);
+        // 查询订单明细，禁止提交没有商品的订单
+        List<PurchaseOrderItem> items = purchaseOrderItemMapper.findByOrderId(orderId);
+        if (items.isEmpty()) {
+            throw new RuntimeException("订单明细不能为空");
+        }
+        // 重新检查供应商是否存在且处于启用状态
+        Long supplierId = order.getSupplierId();
+        Supplier supplier = supplierMapper.findById(supplierId);
+        if (supplier == null || supplier.getStatus() != 1) {
+            throw new RuntimeException("供应商不存在或状态为零");
+        }
+
+        // 逐条检查采购明细对应的商品是否仍然存在且启用
+        for (PurchaseOrderItem item : items) {
+            Long productId = item.getProductId();
+
+            //  校验商品是否存在且启用
+            Product product = productMapper.findById(productId);
+            if (product == null) {
+                throw new RuntimeException("商品不存在");
+            }
+
+            if (product.getStatus() != 1) {
+                throw new RuntimeException("商品未启用");
+            }
+        }
+        //将订单从草稿状态，更新为待审核.0-->1
+        int rows = purchaseOrderMapper.updateStatus(orderId, 0, 1);
+        // 确保仅有一条订单记录更新成功
+        if (rows != 1){
+            throw new RuntimeException("订单提交失败，订单状态异常");
+        }
+    }
+
+    // 审核通过采购订单
+    @Transactional
+    public void approve(Long orderId) {
+
+        // 锁定订单并检查是否存在
+        PurchaseOrder order = getLockedOrder(orderId);
+
+        // 只有待审核订单才允许审核通过
+        if (order.getStatus() != 1) {
+            throw new RuntimeException("只有待审核订单才能审核通过");
+        }
+
+        // 将订单状态从待审核更新为已审核通过
+        int rows = purchaseOrderMapper.updateStatus(orderId, 1, 2);
+
+        if (rows != 1) {
+            throw new RuntimeException("订单审核失败，订单状态异常");
+        }
+    }
+    //退回采购订单
+    @Transactional
+    public void reject(Long orderId){
+        // 锁定订单并检查是否存在
+        PurchaseOrder order = getLockedOrder(orderId);
+        // 只有待审核订单才允许退回
+        if(order.getStatus() != 1){
+            throw new RuntimeException("只有待审核订单才能退回");
+        }
+        // 将订单状态恢复为草稿，允许重新编辑
+        int rows = purchaseOrderMapper.updateStatus(orderId, 1, 0);
+        if (rows != 1) {
+            throw new RuntimeException("订单退回失败，订单状态异常");
+        }
+    }
+
+    // 取消采购订单
+    @Transactional
+    public void cancel(Long orderId) {
+
+        // 锁定订单，只有草稿状态才允许取消
+        getEditableOrder(orderId);
+
+        // 将订单状态从草稿更新为已取消
+        int rows = purchaseOrderMapper.updateStatus(orderId, 0, 4);
+
+        if (rows != 1) {
+            throw new RuntimeException("订单取消失败，订单状态异常");
+        }
+    }
 }

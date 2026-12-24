@@ -65,6 +65,29 @@ public class PurchaseOrderController {
 
         purchaseOrderService.deleteItem(orderId, itemId);
     }
+    // 提交采购订单
+    @PostMapping("/{id}/submit")
+    public void submit(@PathVariable Long id) {
+        purchaseOrderService.submit(id);
+    }
+
+    // 审核通过采购订单
+    @PostMapping("/{id}/approve")
+    public void approve(@PathVariable Long id) {
+        purchaseOrderService.approve(id);
+    }
+
+    // 退回采购订单
+    @PostMapping("/{id}/reject")
+    public void reject(@PathVariable Long id) {
+        purchaseOrderService.reject(id);
+    }
+
+    // 取消采购订单
+    @PostMapping("/{id}/cancel")
+    public void cancel(@PathVariable Long id) {
+        purchaseOrderService.cancel(id);
+    }
 
 }
 
