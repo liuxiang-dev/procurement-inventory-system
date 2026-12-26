@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.HashSet;
 import com.procurement.procurementinventorysystem.dto.PurchaseOrderItemRequest;
@@ -19,6 +20,10 @@ import com.procurement.procurementinventorysystem.entity.Product;
 import com.procurement.procurementinventorysystem.entity.PurchaseOrderItem;
 import com.procurement.procurementinventorysystem.dto.PurchaseOrderRemarkUpdateRequest;
 import com.procurement.procurementinventorysystem.dto.PurchaseOrderItemUpdateRequest;
+import com.procurement.procurementinventorysystem.mapper.InventoryMapper;
+import com.procurement.procurementinventorysystem.mapper.PurchaseReceiptMapper;
+import java.util.Comparator;
+import com.procurement.procurementinventorysystem.entity.PurchaseReceipt;
 @Service
 public class PurchaseOrderService {
 
@@ -26,18 +31,23 @@ public class PurchaseOrderService {
     private final ProductMapper productMapper;
     private final PurchaseOrderMapper purchaseOrderMapper;
     private final PurchaseOrderItemMapper purchaseOrderItemMapper;
-
+    private final InventoryMapper inventoryMapper;
+    private final PurchaseReceiptMapper purchaseReceiptMapper;
     public PurchaseOrderService(
             SupplierMapper supplierMapper,
             ProductMapper productMapper,
             PurchaseOrderMapper purchaseOrderMapper,
-            PurchaseOrderItemMapper purchaseOrderItemMapper) {
+            PurchaseOrderItemMapper purchaseOrderItemMapper,
+            InventoryMapper inventoryMapper,
+            PurchaseReceiptMapper purchaseReceiptMapper) {
+
         this.supplierMapper = supplierMapper;
         this.productMapper = productMapper;
         this.purchaseOrderMapper = purchaseOrderMapper;
         this.purchaseOrderItemMapper = purchaseOrderItemMapper;
+        this.inventoryMapper = inventoryMapper;
+        this.purchaseReceiptMapper = purchaseReceiptMapper;
     }
-
     @Transactional
     public Long create(PurchaseOrderCreateRequest request) {
         Supplier supplier = supplierMapper.findById(request.getSupplierId());
@@ -357,4 +367,70 @@ public class PurchaseOrderService {
             throw new RuntimeException("订单取消失败，订单状态异常");
         }
     }
+
+    // 采购订单入库
+    @Transactional
+    public void receive(Long orderId){
+        //1. 锁定订单，并检查订单是否存在
+        PurchaseOrder order = getLockedOrder(orderId);
+        // 2. 检查订单是否已经审核通过
+        if(order.getStatus() != 2){
+            throw new IllegalStateException("只有已审核通过的订单才能入库");
+        }
+        //3. 查询该订单的全部明细
+        List<PurchaseOrderItem> items = purchaseOrderItemMapper.findByOrderId(orderId);
+        // 4. 检查订单明细是否为空
+        if(items.isEmpty()){
+            throw new IllegalStateException("订单明细不能为空");
+        }
+        // 5. 逐条校验采购订单明细
+        for (PurchaseOrderItem item : items){
+            // 5.1 检查采购数量是否合法
+            if(item.getQuantity() == null || item.getQuantity().compareTo(BigDecimal.ZERO) <= 0){
+                throw new IllegalStateException("商品数量不合法");
+            }
+            // 5.2 根据商品ID查询商品，并检查是否存在
+            Product product = productMapper.findById(item.getProductId());
+            if (product == null) {
+                throw new IllegalStateException("订单中的商品不存在");
+            }
+            // 5.3 检查订单明细单位与当前商品单位是否一致
+            if(! Objects.equals(item.getUnit(), product.getUnit())){
+                throw new IllegalStateException("订单明细单位与当前商品单位不一致");
+            }
+        }
+        // 6. 生成入库凭证
+        int receiptRows = purchaseReceiptMapper.insert(orderId);
+        if (receiptRows != 1){
+            throw new IllegalStateException("入库凭证生成失败");
+        }
+        // 7. 按商品ID升序排列，降低并发入库时的死锁风险
+        items.sort(Comparator.comparing(PurchaseOrderItem::getProductId));
+        // 8. 逐条增加商品库存
+        for (PurchaseOrderItem item : items){
+            int inventoryRows = inventoryMapper.increaseStock(item.getProductId(), item.getQuantity());
+            if(inventoryRows != 1 && inventoryRows != 2){
+                throw new IllegalStateException("库存更新失败");
+            }
+        }
+        // 9. 将订单状态从已审核通过更新为已入库
+        int rows = purchaseOrderMapper.updateStatus(orderId, 2, 3);
+        if(rows != 1){
+            throw new IllegalStateException("订单状态更新失败");
+        }
+
+    }
+
+    // 根据订单ID查询入库凭证
+    public PurchaseReceipt findReceiptByOrderId(Long orderId){
+        // 1. 查询入库凭证
+        PurchaseReceipt purchaseReceipt = purchaseReceiptMapper.findByOrderId(orderId);
+        // 2. 判断入库凭证是否存在
+        if(purchaseReceipt == null){
+            throw new IllegalStateException("入库凭证不存在");
+        }
+        // 3. 返回入库凭证
+        return purchaseReceipt;
+    }
+
 }

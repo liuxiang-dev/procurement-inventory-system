@@ -10,6 +10,7 @@ import java.util.List;
 import com.procurement.procurementinventorysystem.exception.InvalidParameterException;
 import com.procurement.procurementinventorysystem.exception.ProductNotFoundException;
 import com.procurement.procurementinventorysystem.dto.PageResult;
+import java.util.Objects;
 
 @Service
 public class ProductService {
@@ -90,9 +91,11 @@ public class ProductService {
                 || product.getReferencePrice() == null){
             throw new IllegalArgumentException("商品必填信息不能为空");
         }
-        //检查商品是否存在
-        findById(product.getId());
-
+        //检查商品是否存在,同时用新变量承接为数据库已有商品
+        Product oldProduct = findById(product.getId());
+        if(! Objects.equals(oldProduct.getUnit(), product.getUnit()) ){
+            throw new IllegalArgumentException("商品单位不允许修改");
+        }
         //检查其他商品是否占用该编码
         if(productMapper.countByProductCodeExcludingId(product) > 0){
             throw new DuplicateProductCodeException("商品编码已存在");

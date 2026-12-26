@@ -56,7 +56,6 @@ public interface ProductMapper {
             SET product_code = #{productCode},
                 name = #{name},
                 category_id = #{categoryId},
-                unit = #{unit},
                 reference_price = #{referencePrice}
             WHERE id = #{id}
             """)

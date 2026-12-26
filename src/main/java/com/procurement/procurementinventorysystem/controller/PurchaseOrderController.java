@@ -7,7 +7,7 @@ import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-
+import com.procurement.procurementinventorysystem.entity.PurchaseReceipt;
 @RestController
 @RequestMapping("/api/purchase-orders")
 public class PurchaseOrderController {
@@ -88,15 +88,15 @@ public class PurchaseOrderController {
     public void cancel(@PathVariable Long id) {
         purchaseOrderService.cancel(id);
     }
+    // 采购订单入库
+    @PostMapping("/{id}/receive")
+    public void receive(@PathVariable Long id) {
+        purchaseOrderService.receive(id);
+    }
+    // 查询采购订单入库凭证
+    @GetMapping("/{id}/receipt")
+    public PurchaseReceipt findReceiptByOrderId(@PathVariable Long id){
+        return purchaseOrderService.findReceiptByOrderId(id);
+    }
 
 }
-
-
-
-
-
-
-
-
-
-
