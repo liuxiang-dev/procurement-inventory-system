@@ -18,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -27,6 +28,7 @@ import org.springframework.web.context.WebApplicationContext;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.DataTruncation;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -669,4 +671,98 @@ class Step10ReceiptInventoryTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.quantity").value(5));
     }
+
+    // ========== 九、第11步：采购入库事务回滚测试 ==========
+
+    @Test
+    void receiveShouldRollbackWhenThirdInventoryUpdateFails() {
+        // 1. 创建供应商和商品分类
+        Long supplierId = createSupplier();
+        Long categoryId = createCategory();
+
+        // 2. 创建三种商品
+        Long productA = createProduct(categoryId, "键盘", "个", "100.00");
+        Long productB = createProduct(categoryId, "鼠标", "个", "50.00");
+        Long productC = createProduct(categoryId, "耳机", "个", "80.00");
+
+        // 3. 确认商品ID升序，与入库时按商品ID排序的写入顺序一致
+        assertTrue(productA < productB && productB < productC);
+
+        // 4. 创建采购订单
+        Long orderId = createOrder(supplierId, "PO-" + unique(),
+                new ItemSpec(productA, new BigDecimal("10"), new BigDecimal("100.00")),
+                new ItemSpec(productB, new BigDecimal("20"), new BigDecimal("50.00")),
+                new ItemSpec(productC, new BigDecimal("1"), new BigDecimal("80.00")));
+
+        // 5. 通过真实提交、审核流程获得状态2的订单
+        purchaseOrderService.submit(orderId);
+        purchaseOrderService.approve(orderId);
+
+        // 6. 准备初始库存，故意不给B创建库存记录
+        inventoryMapper.increaseStock(productA, new BigDecimal("5.000"));
+        inventoryMapper.increaseStock(productC, new BigDecimal("999999999.000"));
+
+        // 7. 保存原始订单明细快照
+        List<Map<String, Object>> originalItems = orderItems(orderId);
+
+        // 8. 验证入库前的初始数据
+        assertEquals(2, orderStatus(orderId));
+        assertEquals(0, receiptCount(orderId));
+        assertEquals(0, new BigDecimal("5.000").compareTo(inventoryQuantity(productA)));
+        assertEquals(0, inventoryRowCount(productB));
+        assertEquals(0, new BigDecimal("999999999.000").compareTo(inventoryQuantity(productC)));
+        assertEquals(3, originalItems.size());
+
+        // 9. 正式执行入库，A累加、B新增，C因DECIMAL(12,3)越界失败
+        DataIntegrityViolationException ex = assertThrows(
+                DataIntegrityViolationException.class,
+                () -> purchaseOrderService.receive(orderId));
+        DataTruncation cause = assertInstanceOf(DataTruncation.class, ex.getMostSpecificCause());
+        assertEquals("22001", cause.getSQLState());
+        assertEquals(1264, cause.getErrorCode());
+        assertTrue(cause.getMessage().contains("Out of range value for column 'quantity'"));
+
+        // 10. 事务退出后、清理数据前通过JdbcTemplate核实完整回滚
+        assertEquals(2, orderStatus(orderId));
+        assertEquals(0, receiptCount(orderId));
+        assertEquals(0, new BigDecimal("5.000").compareTo(inventoryQuantity(productA)));
+        assertEquals(0, inventoryRowCount(productB));
+        assertEquals(0, new BigDecimal("999999999.000").compareTo(inventoryQuantity(productC)));
+        assertEquals(originalItems, orderItems(orderId));
+
+        // 11. 排除故障，仅将C的测试库存调整为7
+        int affectedRows = jdbcTemplate.update(
+                "UPDATE inventory SET quantity = ? WHERE product_id = ?",
+                new BigDecimal("7.000"), productC);
+        assertEquals(1, affectedRows);
+        assertEquals(0, new BigDecimal("7.000").compareTo(inventoryQuantity(productC)));
+
+        // 12. 使用同一订单重新入库
+        purchaseOrderService.receive(orderId);
+
+        // 13. 验证重新入库后的结果
+        assertReceivedOrderAndInventory(orderId, originalItems, productA, productB, productC);
+
+        // 14. 再次发起入库请求，验证重复入库被拒绝
+        IllegalStateException duplicateEx = assertThrowsExactly(
+                IllegalStateException.class,
+                () -> purchaseOrderService.receive(orderId));
+        assertEquals("只有已审核通过的订单才能入库", duplicateEx.getMessage());
+
+        // 15. 确认重复请求没有造成数据变化
+        assertReceivedOrderAndInventory(orderId, originalItems, productA, productB, productC);
+    }
+
+    private void assertReceivedOrderAndInventory(Long orderId,
+                                                 List<Map<String, Object>> originalItems,
+                                                 Long productA, Long productB, Long productC) {
+        assertEquals(3, orderStatus(orderId));
+        assertEquals(1, receiptCount(orderId));
+        assertEquals(0, new BigDecimal("15.000").compareTo(inventoryQuantity(productA)));
+        assertEquals(0, new BigDecimal("20.000").compareTo(inventoryQuantity(productB)));
+        assertEquals(1, inventoryRowCount(productB));
+        assertEquals(0, new BigDecimal("8.000").compareTo(inventoryQuantity(productC)));
+        assertEquals(originalItems, orderItems(orderId));
+    }
+
 }
